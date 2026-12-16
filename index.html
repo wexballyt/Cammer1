@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Cammer</title>
+  <meta name="theme-color" content="#fafaf9" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" />
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+  <style>
+    :root {
+      --bg: #fafaf9;
+      --surface: #ffffff;
+      --border: #e7e5e4;
+      --text: #1c1917;
+      --muted: #78716c;
+      --pub: #0284c7;
+      --priv: #059669;
+      --pol: #4f46e5;
+      --alert: #e11d48;
+      --shadow: 0 10px 30px -5px rgba(28, 25, 23, 0.08);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif; }
+    body, html { height: 100%; width: 100%; overflow: hidden; background: var(--bg); color: var(--text); }
+
+    #map { height: 100%; width: 100%; z-index: 1; background: #f5f5f4; }
+
+    .top-bar {
+      position: fixed; top: 14px; left: 14px; right: 14px; z-index: 500;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+      pointer-events: none;
+    }
+    .pill {
+      pointer-events: auto;
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      box-shadow: var(--shadow);
+      display: flex; align-items: center; gap: 8px;
+      padding: 6px 14px;
+    }
+    .brand-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--pub); }
+    .brand-dot.live { background: var(--priv); }
+    .brand-name { font-weight: 700; font-size: 15px; letter-spacing: -0.3px; }
+    .sync-tag { font-size: 10px; font-weight: 700; color: var(--muted); text-transform: uppercase; }
+
+    .filters {
+      pointer-events: auto;
+      display: flex; gap: 6px; overflow-x: auto; max-width: 100%;
+      scrollbar-width: none;
+    }
+    .filters::-webkit-scrollbar { display: none; }
+
+    .chip {
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 7px 13px;
+      font-size: 12px; font-weight: 600; color: var(--muted);
+      cursor: pointer; white-space: nowrap;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.04);
+      transition: 0.15s ease;
+      display: flex; align-items: center; gap: 6px;
+    }
+    .chip.active { background: var(--text); color: #fff; border-color: var(--text); }
+    .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+
+    .bottom-bar {
+      position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%);
+      z-index: 500; display: flex; gap: 10px; align-items: center;
+    }
+    .btn-main {
+      background: var(--text); color: #fff; border: none;
+      padding: 13px 22px; border-radius: 999px;
+      font-size: 14px; font-weight: 600; cursor: pointer;
+      box-shadow: 0 12px 25px rgba(28, 25, 23, 0.22);
+      display: flex; align-items: center; gap: 8px;
+      transition: transform 0.15s ease;
+    }
+    .btn-main:active { transform: scale(0.96); }
+    .btn-icon {
+      background: var(--surface); color: var(--text);
+      border: 1px solid var(--border);
+      width: 44px; height: 44px; border-radius: 50%;
+      display: grid; place-items: center;
+      cursor: pointer; box-shadow: var(--shadow);
+    }
+
+    .marker-wrap {
+      position: relative;
+      width: 36px;
+      height: 44px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: transform 0.18s cubic-bezier(0.34, 1.56, 0.64, 1);
+      filter: drop-shadow(0 4px 6px rgba(0, 0, 0, 0.24));
+    }
+    .marker-wrap:hover { transform: translateY(-3px) scale(1.08); }
+    .marker-pulse {
+      position: absolute; top: 4px; left: 4px;
+      width: 28px; height: 28px; border-radius: 50%;
+      background: rgba(225, 29, 72, 0.45); z-index: -1;
+      animation: ping 1.7s cubic-bezier(0, 0, 0.2, 1) infinite;
+    }
+    @keyframes ping {
+      0% { transform: scale(0.95); opacity: 0.85; }
+      80%, 100% { transform: scale(2.1); opacity: 0; }
+    }
+
+    .leaflet-popup-content-wrapper {
+      border-radius: 16px !important;
+      box-shadow: var(--shadow) !important;
+      border: 1px solid var(--border);
+      padding: 2px;
+    }
+    .leaflet-popup-content { margin: 12px 14px !important; font-size: 13px; min-width: 195px; }
+    .pop-tag { font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; }
+    .pop-title { font-weight: 700; font-size: 14px; margin: 3px 0; color: var(--text); }
+    .pop-meta { font-size: 11px; color: var(--muted); }
+    .pop-actions { display: flex; gap: 6px; margin-top: 10px; }
+    .pop-btn {
+      flex: 1; padding: 6px 8px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--bg); font-size: 11px; font-weight: 600; cursor: pointer;
+    }
+    .pop-btn.del { color: var(--alert); border-color: #fecdd3; background: #fff1f2; }
+
+    .backdrop {
+      position: fixed; inset: 0; background: rgba(28, 25, 23, 0.35);
+      backdrop-filter: blur(4px); z-index: 900;
+      display: none; align-items: flex-end; justify-content: center;
+    }
+    .backdrop.open { display: flex; }
+    @media (min-width: 640px) { .backdrop { align-items: center; } }
+
+    .sheet {
+      background: var(--surface); width: 100%; max-width: 400px;
+      border-radius: 24px 24px 0 0; padding: 20px;
+      box-shadow: 0 -10px 40px rgba(0,0,0,0.12);
+      animation: slideUp 0.2s ease;
+    }
+    @media (min-width: 640px) { .sheet { border-radius: 24px; } }
+    @keyframes slideUp { from { transform: translateY(20px); opacity: 0; } to { transform: translateY(0); opacity: 1; } }
+
+    .sheet-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 16px; }
+    .sheet-head h2 { font-size: 16px; font-weight: 700; }
+    .close-x { background: var(--bg); border: none; width: 30px; height: 30px; border-radius: 50%; cursor: pointer; font-weight: 700; }
+
+    .type-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 14px; }
+    .type-opt {
+      border: 1.5px solid var(--border); border-radius: 14px; padding: 10px 12px;
+      cursor: pointer; display: flex; align-items: center; gap: 9px;
+      font-size: 13px; font-weight: 600; transition: 0.15s;
+    }
+    .type-opt.selected { border-color: var(--text); background: var(--bg); }
+    .type-opt svg { width: 18px; height: 18px; flex-shrink: 0; }
+
+    .field { margin-bottom: 12px; }
+    .field input, .field select {
+      width: 100%; padding: 11px 13px; border-radius: 12px;
+      border: 1px solid var(--border); background: var(--bg);
+      font-size: 14px; color: var(--text); outline: none;
+    }
+    .field input:focus { border-color: var(--text); background: #fff; }
+
+    .dur-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 16px; }
+    .dur-opt {
+      padding: 10px; border-radius: 12px; border: 1.5px solid var(--border);
+      text-align: center; font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .dur-opt.selected { border-color: var(--text); background: var(--text); color: #fff; }
+
+    .btn-save {
+      width: 100%; padding: 13px; border-radius: 14px; border: none;
+      background: var(--text); color: #fff; font-size: 14px; font-weight: 600; cursor: pointer;
+    }
+
+    .toast {
+      position: fixed; top: 70px; left: 50%; transform: translateX(-50%);
+      background: var(--text); color: #fff; padding: 8px 16px;
+      border-radius: 999px; font-size: 12px; font-weight: 500;
+      z-index: 1000; opacity: 0; pointer-events: none; transition: 0.2s;
+    }
+    .toast.show { opacity: 1; }
+const FIREBASE_DB_URL = 'PEGA_ACA_TU_URL_SIN_BARRA_FINAL';
+const DB_URL = `${FIREBASE_DB_URL}/points.json`;
+
+async function pullCloud() {
+  if (!FIREBASE_DB_URL || FIREBASE_DB_URL.includes('PEGA_ACA')) return;
+  try {
+    const res = await fetch(DB_URL, { cache: 'no-store' });
+    if (!res.ok) return;
+    const data = await res.json();
+    if (Array.isArray(data)) {
+      points = data;
+      localStorage.setItem(KEY, JSON.stringify(points));
+      render();
+    }
+  } catch (e) {}
+}
+
+async function pushCloud() {
+  localStorage.setItem(KEY, JSON.stringify(points));
+  if (!FIREBASE_DB_URL || FIREBASE_DB_URL.includes('https://console.firebase.google.com/project/cammer-40b09/database/cammer-40b09-default-rtdb/data/~2F?hl=es-419')) return;
+  try {
+    await fetch(DB_URL, {
+      method: 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(points)
+    });
+  } catch (e) {}
+}
+
+setInterval(pullCloud, 3000);
+
+  </style>
+</head>
+<body>
+
+  <div class="top-bar">
+    <div class="pill">
+      <span id="statusDot" class="brand-dot"></span>
+      <span class="brand-name">Cammer</span>
+      <span id="syncLabel" class="sync-tag">Local</span>
+    </div>
+
+    <div class="filters">
+      <button class="chip active" onclick="setFilter('all', this)">Todos (<span id="c-all">0</span>)</button>
+      <button class="chip" onclick="setFilter('publica', this)"><span class="dot" style="background:var(--pub)"></span>Públicas</button>
+      <button class="chip" onclick="setFilter('privada', this)"><span class="dot" style="background:var(--priv)"></span>Casas</button>
+      <button class="chip" onclick="setFilter('comisaria', this)"><span class="dot" style="background:var(--pol)"></span>Comisarías</button>
+      <button class="chip" onclick="setFilter('hecho', this)"><span class="dot" style="background:var(--alert)"></span>Alertas</button>
+    </div>
+  </div>
+
+  <div id="map"></div>
+
+  <div class="bottom-bar">
+    <button class="btn-icon" onclick="locateUser()" title="Mi ubicación">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></svg>
+    </button>
+    <button class="btn-main" onclick="openAtCenter()">+ Marcar punto</button>
+    <button class="btn-icon" onclick="sim24h()" title="Simular +24 horas">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="5 4 15 12 5 20 5 4"/><polygon points="13 4 23 12 13 20 13 4"/></svg>
+    </button>
+  </div>
+
+  <div id="toast" class="toast"></div>
+
+  <div id="modal" class="backdrop" onclick="if(event.target===this) closeModal()">
+    <div class="sheet">
+      <div class="sheet-head">
+        <h2>Nuevo punto</h2>
+        <button class="close-x" onclick="closeModal()">✕</button>
+      </div>
+
+      <div class="type-grid">
+        <div class="type-opt selected" data-cat="publica" onclick="selectCat('publica', this)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#0284c7" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16"/><path d="M6 6a6 6 0 0 0 12 0"/><circle cx="12" cy="10" r="2"/><path d="M9 17h6"/></svg>
+          Cám. Pública
+        </div>
+        <div class="type-opt" data-cat="privada" onclick="selectCat('privada', this)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#059669" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V20h14V9.5"/><circle cx="12" cy="14" r="2.2"/></svg>
+          Cám. Casa
+        </div>
+        <div class="type-opt" data-cat="comisaria" onclick="selectCat('comisaria', this)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#4f46e5" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2 4 5v6.09c0 5.05 3.41 9.76 8 10.91 4.59-1.15 8-5.86 8-10.91V5l-8-3Z"/><path d="m12 8 1.1 2.2 2.4.4-1.7 1.7.4 2.4-2.2-1.1-2.2 1.1.4-2.4-1.7-1.7 2.4-.4L12 8Z"/></svg>
+          Comisaría
+        </div>
+        <div class="type-opt" data-cat="hecho" onclick="selectCat('hecho', this)">
+          <svg viewBox="0 0 24 24" fill="none" stroke="#e11d48" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          Hecho ahora
+        </div>
+      </div>
+
+      <div class="field" id="incidentWrap" style="display:none;">
+        <select id="incidentSelect" onchange="onIncidentSelect()">
+          <option value="Robo reciente" data-h="24">Robo reciente (24 hs)</option>
+          <option value="Actividad sospechosa" data-h="12">Actividad sospechosa (12 hs)</option>
+          <option value="Accidente / Corte" data-h="6">Accidente / Corte (6 hs)</option>
+          <option value="Zona sin luz" data-h="24">Zona sin luz (24 hs)</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <input type="text" id="titleInput" placeholder="Calle o referencia (ej: Alem y Perú)" />
+      </div>
+
+      <div class="dur-row">
+        <div class="dur-opt selected" id="durPerm" onclick="selectDur('perm')">Para siempre</div>
+        <div class="dur-opt" id="durTemp" onclick="selectDur('temp')"><span id="tempLabel">24 horas</span></div>
+      </div>
+
+      <button class="btn-save" onclick="savePoint()">Guardar en el mapa</button>
+    </div>
+  </div>
+
+  <script>
+    // Pega aquí tu URL de Firebase Realtime Database (sin barra final) para compartir entre celulares:
+    // Ej: const FIREBASE_DB_URL = 'https://cammer-bb-default-rtdb.firebaseio.com';
+    const FIREBASE_DB_URL = '';
+
+    const KEY = 'cammer_shared_v1';
+    const CENTER = [-38.7183, -62.2663];
+    let virtualShiftMs = 0;
+    let activeFilter = 'all';
+    let selectedCat = 'publica';
+    let selectedDur = 'perm';
+    let tempHours = 24;
+    let pendingCoords = { lat: CENTER[0], lng: CENTER[1] };
+    let draftPin = null;
+
+    const BASE_POINTS = [
+      { id: 'p1', cat: 'publica', title: 'Tótem Seguridad 360° — Plaza Rivadavia', lat: -38.7183, lng: -62.2663, exp: null },
+      { id: 'p2', cat: 'publica', title: 'Tótem Seguridad 360° — Plaza Mitre', lat: -38.7196, lng: -62.2654, exp: null },
+      { id: 'p3', cat: 'publica', title: 'Tótem Seguridad 360° — Playón UNS (Alem y San Juan)', lat: -38.7014, lng: -62.2688, exp: null },
+      { id: 'p4', cat: 'publica', title: 'Tótem Seguridad 360° — Parque Boronat', lat: -38.7169, lng: -62.2448, exp: null },
+      { id: 'p5', cat: 'publica', title: 'Tótem Seguridad 360° — Parque Independencia', lat: -38.7258, lng: -62.2471, exp: null },
+      { id: 'p6', cat: 'publica', title: 'Tótem Seguridad 360° — Paseo de las Esculturas', lat: -38.7082, lng: -62.2612, exp: null },
+      { id: 'p7', cat: 'publica', title: 'Tótem Seguridad 360° — Parque Noroeste', lat: -38.7115, lng: -62.2855, exp: null },
+      { id: 'p8', cat: 'publica', title: 'Tótem Seguridad 360° — Av. Arias y Ecuador', lat: -38.7365, lng: -62.2818, exp: null },
+      { id: 'p9', cat: 'publica', title: 'Tótem Seguridad 360° — Cabral y Av. Dasso (Ing. White)', lat: -38.7862, lng: -62.2685, exp: null },
+      { id: 'c1', cat: 'comisaria', title: 'CEUM Monitoreo (Drago 1900)', lat: -38.7351, lng: -62.2512, exp: null },
+      { id: 'c2', cat: 'comisaria', title: 'Comisaría 1ª (Berutti 650)', lat: -38.7248, lng: -62.2615, exp: null },
+      { id: 'c3', cat: 'comisaria', title: 'Comisaría 2ª (Roca 557)', lat: -38.7124, lng: -62.2698, exp: null },
+      { id: 'c4', cat: 'comisaria', title: 'Comisaría 3ª Ing. White (San Martín 3611)', lat: -38.7891, lng: -62.2662, exp: null },
+      { id: 'c5', cat: 'comisaria', title: 'Comisaría 4ª Villa Mitre (Garibaldi 262)', lat: -38.7241, lng: -62.2415, exp: null },
+      { id: 'c6', cat: 'comisaria', title: 'Comisaría 5ª Noroeste (Don Bosco 1796)', lat: -38.7089, lng: -62.2882, exp: null },
+      { id: 'c7', cat: 'comisaria', title: 'Jefatura Departamental (Alem 836)', lat: -38.7101, lng: -62.2665, exp: null },
+      { id: 'a1', cat: 'hecho', title: 'Alerta: Movimiento sospechoso reportado', lat: -38.7145, lng: -62.2588, exp: Date.now() + 24 * 3600000 }
+    ];
+
+    let points = loadLocalPoints();
+
+    function loadLocalPoints() {
+      try {
+        const raw = localStorage.getItem(KEY);
+        if (raw) return JSON.parse(raw);
+      } catch (e) {}
+      return JSON.parse(JSON.stringify(BASE_POINTS));
+    }
+
+    function saveLocalPoints() {
+      localStorage.setItem(KEY, JSON.stringify(points));
+    }
+
+    async function syncFromCloud() {
+      if (!FIREBASE_DB_URL) return;
+      try {
+        const res = await fetch(`${FIREBASE_DB_URL}/points.json`);
+        if (!res.ok) return;
+        const data = await res.json();
+        if (Array.isArray(data) && data.length > 0) {
+          points = data;
+          saveLocalPoints();
+          render();
+        } else {
+          await pushToCloud();
+        }
+      } catch (e) {}
+    }
+
+    async function pushToCloud() {
+      if (!FIREBASE_DB_URL) return;
+      try {
+        await fetch(`${FIREBASE_DB_URL}/points.json`, {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(points)
+        });
+      } catch (e) {}
+    }
+
+    function persistPoints() {
+      saveLocalPoints();
+      pushToCloud();
+    }
+
+    function now() { return Date.now() + virtualShiftMs; }
+
+    const map = L.map('map', {
+      zoomControl: false,
+      minZoom: 11,
+      maxZoom: 16
+    }).setView(CENTER, 14);
+
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', {
+      maxNativeZoom: 16,
+      maxZoom: 16,
+      attribution: 'Esri &copy; OpenStreetMap'
+    }).addTo(map);
+
+    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}', {
+      maxNativeZoom: 16,
+      maxZoom: 16
+    }).addTo(map);
+
+    const layerGroup = L.layerGroup().addTo(map);
+
+    map.on('click', (e) => {
+      openModal(e.latlng.lat, e.latlng.lng);
+    });
+
+    function openAtCenter() {
+      const c = map.getCenter();
+      openModal(c.lat, c.lng);
+    }
+
+    function openModal(lat, lng) {
+      pendingCoords = { lat, lng };
+      if (draftPin) map.removeLayer(draftPin);
+      draftPin = L.circleMarker([lat, lng], { radius: 8, color: '#1c1917', fillColor: '#1c1917', fillOpacity: 0.35 }).addTo(map);
+      document.getElementById('titleInput').value = '';
+      document.getElementById('modal').classList.add('open');
+      setTimeout(() => document.getElementById('titleInput').focus(), 100);
+    }
+
+    function closeModal() {
+      document.getElementById('modal').classList.remove('open');
+      if (draftPin) { map.removeLayer(draftPin); draftPin = null; }
+    }
+
+    function selectCat(cat, el) {
+      selectedCat = cat;
+      document.querySelectorAll('.type-opt').forEach(o => o.classList.remove('selected'));
+      el.classList.add('selected');
+
+      const isHecho = cat === 'hecho';
+      document.getElementById('incidentWrap').style.display = isHecho ? 'block' : 'none';
+      if (isHecho) {
+        onIncidentSelect();
+        selectDur('temp');
+      } else {
+        tempHours = 24;
+        document.getElementById('tempLabel').textContent = '24 horas';
+        selectDur('perm');
+      }
+    }
+
+    function onIncidentSelect() {
+      const sel = document.getElementById('incidentSelect');
+      tempHours = parseInt(sel.options[sel.selectedIndex].dataset.h, 10) || 24;
+      document.getElementById('tempLabel').textContent = tempHours + ' horas';
+      const titleEl = document.getElementById('titleInput');
+      if (!titleEl.value) titleEl.placeholder = sel.value + ' (ej: esquina Alsina)';
+    }
+
+    function selectDur(mode) {
+      selectedDur = mode;
+      document.getElementById('durPerm').classList.toggle('selected', mode === 'perm');
+      document.getElementById('durTemp').classList.toggle('selected', mode === 'temp');
+    }
+
+    function savePoint() {
+      const rawTitle = document.getElementById('titleInput').value.trim();
+      const fallback = selectedCat === 'hecho'
+        ? document.getElementById('incidentSelect').value
+        : { publica: 'Cámara Pública', privada: 'Cámara Casa', comisaria: 'Comisaría' }[selectedCat];
+
+      points.unshift({
+        id: 'u-' + Date.now(),
+        cat: selectedCat,
+        title: rawTitle || fallback,
+        lat: pendingCoords.lat,
+        lng: pendingCoords.lng,
+        exp: selectedDur === 'temp' ? now() + tempHours * 3600000 : null
+      });
+
+      persistPoints();
+      closeModal();
+      render();
+      toast('Guardado en el mapa');
+    }
+
+    function renew24(id) {
+      const p = points.find(x => x.id === id);
+      if (!p) return;
+      p.exp = now() + 24 * 3600000;
+      persistPoints();
+      render();
+      toast('Renovado por 24 horas');
+    }
+
+    function removePoint(id) {
+      points = points.filter(x => x.id !== id);
+      persistPoints();
+      render();
+      toast('Eliminado');
+    }
+
+    function sim24h() {
+      virtualShiftMs += 24 * 3600000;
+      const before = points.length;
+      cleanExpired();
+      const diff = before - points.length;
+      render();
+      toast(diff > 0 ? `+24h: vencieron ${diff} alerta(s)` : '+24h simuladas');
+    }
+
+    function cleanExpired() {
+      const t = now();
+      const valid = points.filter(p => !p.exp || p.exp > t);
+      if (valid.length !== points.length) {
+        points = valid;
+        saveLocalPoints();
+      }
+    }
+
+    function setFilter(f, btn) {
+      activeFilter = f;
+      document.querySelectorAll('.chip').forEach(c => c.classList.remove('active'));
+      btn.classList.add('active');
+      render();
+    }
+
+    function locateUser() {
+      if (!navigator.geolocation) return toast('GPS no disponible');
+      navigator.geolocation.getCurrentPosition(
+        pos => {
+          map.flyTo([pos.coords.latitude, pos.coords.longitude], 16);
+          openModal(pos.coords.latitude, pos.coords.longitude);
+        },
+        () => toast('Activa el permiso de ubicación')
+      );
+    }
+
+    function timeLeft(exp) {
+      if (!exp) return 'Permanente';
+      const ms = exp - now();
+      if (ms <= 0) return 'Vencido';
+      const h = Math.floor(ms / 3600000);
+      const m = Math.floor((ms % 3600000) / 60000);
+      return `${h}h ${m}m restantes`;
+    }
+
+    function buildPinSVG(cat, isPulsing) {
+      const themes = {
+        publica: {
+          fill: '#0284c7',
+          glyph: `<path d="M11 11.5h14" stroke="#fff" stroke-width="2" stroke-linecap="round"/><path d="M12.5 11.5a5.5 5.5 0 0 0 11 0" fill="none" stroke="#fff" stroke-width="2"/><circle cx="18" cy="14" r="1.7" fill="#fff"/>`
+        },
+        privada: {
+          fill: '#059669',
+          glyph: `<path d="M11.5 16.5 18 11l6.5 5.5" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M13.5 15.5V22h9v-6.5" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><circle cx="18" cy="18.5" r="1.5" fill="#fff"/>`
+        },
+        comisaria: {
+          fill: '#4f46e5',
+          glyph: `<path d="M18 10.5 12.5 12.7v4.3c0 3.6 2.3 6.9 5.5 7.8 3.2-.9 5.5-4.2 5.5-7.8v-4.3L18 10.5Z" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"/><circle cx="18" cy="17" r="1.6" fill="#fff"/>`
+        },
+        hecho: {
+          fill: '#e11d48',
+          glyph: `<path d="M18 12.2v5" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/><circle cx="18" cy="20.5" r="1.5" fill="#fff"/>`
+        }
+      };
+
+      const t = themes[cat] || themes.publica;
+      return `
+        <div class="marker-wrap">
+          ${isPulsing ? '<div class="marker-pulse"></div>' : ''}
+          <svg width="36" height="44" viewBox="0 0 36 44" xmlns="http://www.w3.org/2000/svg">
+            <path d="M18 2C9.716 2 3 8.716 3 17c0 10.5 15 25 15 25s15-14.5 15-25C33 8.716 26.284 2 18 2z" fill="${t.fill}" stroke="#ffffff" stroke-width="2.4"/>
+            ${t.glyph}
+          </svg>
+        </div>
+      `;
+    }
+
+    function render() {
+      cleanExpired();
+      layerGroup.clearLayers();
+      document.getElementById('c-all').textContent = points.length;
+
+      const isLive = Boolean(FIREBASE_DB_URL);
+      document.getElementById('statusDot').classList.toggle('live', isLive);
+      document.getElementById('syncLabel').textContent = isLive ? 'En vivo' : 'Local';
+
+      const labels = {
+        publica: { color: '#0284c7', label: 'Cámara Pública' },
+        privada: { color: '#059669', label: 'Cámara Casa' },
+        comisaria: { color: '#4f46e5', label: 'Comisaría' },
+        hecho: { color: '#e11d48', label: 'Alerta' }
+      };
+
+      points
+        .filter(p => activeFilter === 'all' || p.cat === activeFilter)
+        .forEach(p => {
+          const st = labels[p.cat] || labels.publica;
+          const pulse = p.cat === 'hecho' && Boolean(p.exp);
+          const icon = L.divIcon({
+            className: '',
+            html: buildPinSVG(p.cat, pulse),
+            iconSize: [36, 44],
+            iconAnchor: [18, 42],
+            popupAnchor: [0, -38]
+          });
+
+          const m = L.marker([p.lat, p.lng], { icon }).addTo(layerGroup);
+          m.bindPopup(`
+            <div class="pop-tag" style="color:${st.color}">${st.label}</div>
+            <div class="pop-title">${p.title}</div>
+            <div class="pop-meta">${timeLeft(p.exp)}</div>
+            <div class="pop-actions">
+              ${p.exp ? `<button class="pop-btn" onclick="renew24('${p.id}')">+24h</button>` : ''}
+              <button class="pop-btn del" onclick="removePoint('${p.id}')">Borrar</button>
+            </div>
+          `);
+        });
+    }
+
+    function toast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      setTimeout(() => el.classList.remove('show'), 2300);
+    }
+
+    syncFromCloud();
+    setInterval(syncFromCloud, 8000);
+    setInterval(render, 30000);
+    render();
+  </script>
+</body>
+</html>
